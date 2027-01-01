@@ -340,14 +340,16 @@ async function execute(browser, scenario) {
 }
 
 await fs.mkdir(SHOTS, {recursive: true});
-const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
+const browser = await chromium.launch({
+  headless: true, channel: process.env.FABLE_CHROME_CHANNEL || undefined,
+});
 const results = [];
 for (const scenario of scenarios) results.push(await execute(browser, scenario));
 await browser.close();
 
 const failed = results.filter((result) => !result.passed);
 const report = {
-  generated_at: new Date().toISOString(), strategy: 'six representative visual scenarios',
+  generated_at: new Date().toISOString(), strategy: 'seven representative visual scenarios',
   totals: {scenarios: results.length, passed: results.length - failed.length, failed: failed.length},
   scenarios, results,
 };

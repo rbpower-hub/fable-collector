@@ -110,7 +110,9 @@ const payloads = {
 };
 
 await fs.mkdir(path.dirname(OUT), {recursive:true});
-const browser = await chromium.launch({headless:true, args:['--no-sandbox']});
+const browser = await chromium.launch({
+  headless: true, channel: process.env.FABLE_CHROME_CHANNEL || undefined,
+});
 const context = await browser.newContext({viewport:{width:390,height:844}, isMobile:true, hasTouch:true, timezoneId:'Africa/Tunis'});
 const page = await context.newPage();
 const errors = [];

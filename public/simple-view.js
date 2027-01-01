@@ -657,10 +657,14 @@
        annoncait 2. `navigationWindowBreakdown` separe les categories. */
     const counts = window.FABLENavigationWindows?.navigationWindowBreakdown?.(rows);
     if (!counts) return String(rows.length);
-    const parts = [`${counts.family} ${local('famille','family','عائلية')}`];
+    if (!rows.length) return '';
+    const parts = [`${counts.family} ${local(counts.family > 1 ? 'sorties famille' : 'sortie famille','family','عائلية')}`];
     if (counts.offHours) parts.push(`${counts.offHours} ${c.offHoursSlot.toLowerCase()}`);
     if (counts.watch) parts.push(`${counts.watch} ${c.watch.toLowerCase()}`);
-    if (counts.longTrip) parts.push(`${counts.longTrip} ${c.longTripSlot.toLowerCase()}`);
+    if (counts.longTrip) {
+      const trips = counts.longTrip > 1 ? local('longs trajets','long trips','رحلات طويلة') : c.longTripSlot.toLowerCase();
+      parts.push(`${counts.longTrip} ${trips}`);
+    }
     return parts.join(' · ');
   }
 

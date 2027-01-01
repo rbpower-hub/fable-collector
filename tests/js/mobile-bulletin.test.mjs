@@ -47,3 +47,8 @@ test('missing values are not calm winds, flat waves or zero visibility', () => {
   assert.equal(empty.maxGust,null);
   assert.equal(empty.hs,null);
 });
+
+test('yesterday cannot authorize a departure after midnight', () => {
+  const item = {start:'2026-12-26T09:00:00+01:00',end:'2026-12-26T15:00:00+01:00'};
+  assert.equal(report(item,'2026-12-26').state,'PAST');
+});

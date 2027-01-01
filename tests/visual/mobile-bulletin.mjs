@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
-const browser = await chromium.launch({headless:true});
+const browser = await chromium.launch({
+  headless: true, channel: process.env.FABLE_CHROME_CHANNEL || undefined,
+});
 try {
   const page = await browser.newPage({
     viewport:{width:390,height:844}, isMobile:true, hasTouch:true,

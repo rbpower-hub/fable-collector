@@ -20,7 +20,7 @@ concurrency:
 jobs:
   visual-recipe:
     name: visual — ${{ matrix.id }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     strategy:
       fail-fast: false
@@ -66,8 +66,13 @@ jobs:
 
       - name: Install browser
         run: |
-          npm install --silent --no-save playwright@1.54.1
-          npx playwright install --with-deps chromium >/tmp/playwright-install.log 2>&1
+          npm ci --prefix tests/visual --ignore-scripts --no-fund --no-audit
+          if command -v google-chrome >/dev/null; then
+            google-chrome --version
+            echo "FABLE_CHROME_CHANNEL=chrome" >> "$GITHUB_ENV"
+          else
+            tests/visual/node_modules/.bin/playwright install --with-deps chromium
+          fi
 
       - name: Build the published dashboard locally
         run: |
@@ -78,7 +83,6 @@ jobs:
 
           page = Path("public/index.html")
           patch_dashboard_index(page)
-
           PY
 
       - name: Start local board

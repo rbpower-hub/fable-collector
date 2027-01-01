@@ -20,6 +20,9 @@ export function period(item) {
 export function bulletin(spot, catalog, rows, range, now = new Date()) {
   const today = tunisNavigationDateKey(now);
   const selectedDay = range === 'all' ? today : range;
+  if (selectedDay < today) {
+    return {state:'PAST', title:'Journée terminée', detail:['Données passées · aucun départ à prévoir.'], selectedDay};
+  }
   const current = rows[currentIndex(rows, now)];
   const engine = spot.engine;
   const result = navigationVerdictForDay({

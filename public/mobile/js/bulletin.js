@@ -42,7 +42,9 @@ export function bulletin(spot, catalog, rows, range, now = new Date()) {
   if (w) {
     detail.push(period(w));
     if (result.state === 'TRAVEL_ONLY') {
-      detail.push(w.direction === 'return' ? 'Sens retour' : 'Sens aller');
+      const direction = result.row?.windowItem?.direction;
+      if (direction === 'return') detail.push('Sens retour');
+      if (direction === 'outbound') detail.push('Sens aller');
     }
     if (result.state === 'OFF_HOURS') detail.push('Ce créneau est exclu des sorties en famille.');
     const confidence = {high:'élevée', medium:'moyenne', low:'limitée'}[String(w.confidence).toLowerCase()];

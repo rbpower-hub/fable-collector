@@ -313,7 +313,9 @@
     if (series.length < 2 || !values.every(Number.isFinite)) return '';
     const peak = Math.max(10,Math.ceil(Math.max(...values)/10)*10);
     const points = values.map((v,i) => [8+i*304/(values.length-1), 94-v*84/peak]);
-    const labels = series.map((item,i) => formatTime(item.time) + ' · ' + Math.round(values[i]) + ' km/h');
+    const labels = series.map((item,i) =>
+      (dateKey(item.time) !== day ? shortDate(dateKey(item.time)) + ' · ' : '') +
+      formatTime(item.time) + ' · ' + Math.round(values[i]) + ' km/h');
     const end = series.at(-1).time;
     state.gustSeries = {series, points, labels};
     const key = state.gustTime;
@@ -412,7 +414,14 @@
     const start = best ? localTime(best.windowItem.start) : localTime(`${key}T00:00:00`);
     const end = best ? localTime(best.windowItem.end) : localTime(`${key}T23:59:59`);
     const indexes = times.map((value,index) => ({index,time:localTime(value)})).filter(({time}) => time >= start && time <= end).map(({index}) => index);
-    const values = (name) => indexes.map((index) => hourly[name]?.[index])
+    // Use the same published model selection as the current reading and /mobile/.
+    const byTime = new Map(state.assessment.map(row => [localTime(row.time), row.metrics]));
+    const values = (name) => indexes.map(index => {
+      const metrics = byTime.get(localTime(times[index]));
+      if (name === 'hs' && metrics) return metrics.wave?.display_hs_m;
+      if (name === 'wind_speed_10m' && metrics) return metrics.wind?.display_speed_kmh;
+      return hourly[name]?.[index];
+    })
       .filter((value) => value !== null && value !== undefined && value !== '')
       .map(Number).filter(Number.isFinite);
     return {
@@ -997,7 +1006,7 @@
       });
       state.activeDay = selectedDayOffset(navigationContext().day || dayKey(0));
       await loadForecast(activityRow());
-    } catch { state.windows = null; state.status = null; state.forecast = {}; state.recommendations = {}; state.rules = {}; state.error = 'network'; }
+    } catch { state.windows = null; state.status = null; state.assessment = []; state.forecast = {}; state.recommendations = {}; state.rules = {}; state.error = 'network'; }
     state.loading = false;
     render();
   }
@@ -1091,7 +1100,7 @@
           const selectedKey = dayKey(state.activeDay);
           window.FABLENavigationContext?.setDay?.(selectedKey, {source:'simple-view'});
           window.FABLEDaySelection?.setSelectedDay?.(selectedKey, {persist:true, announce:true});
-          state.loading = true; render();
+          state.loading = true; state.assessment = []; state.forecast = {}; render();
           loadForecast(activityRow()).finally(() => {
             state.loading = false; render();
             document.querySelector(`[data-simple-day="${day}"]`)?.focus();

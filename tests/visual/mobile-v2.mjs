@@ -110,7 +110,9 @@ const payloads = {
 };
 
 await fs.mkdir(path.dirname(OUT), {recursive:true});
-const browser = await chromium.launch({headless:true, args:['--no-sandbox']});
+const browser = await chromium.launch({
+  headless: true, channel: process.env.FABLE_CHROME_CHANNEL || undefined,
+});
 const context = await browser.newContext({viewport:{width:390,height:844}, isMobile:true, hasTouch:true, timezoneId:'Africa/Tunis'});
 const page = await context.newPage();
 const errors = [];
@@ -123,12 +125,6 @@ await page.addInitScript(({selectedDay}) => {
   localStorage.setItem('fable_selected_day', selectedDay);
 }, {selectedDay:offDay});
 let hourlyRequests = 0;
-await page.route('https://unpkg.com/leaflet@1.9.4/dist/leaflet.js', route => route.fulfill({
-  status:200, contentType:'application/javascript', path:path.resolve('node_modules/leaflet/dist/leaflet.js'),
-}));
-await page.route('https://unpkg.com/leaflet@1.9.4/dist/leaflet.css', route => route.fulfill({
-  status:200, contentType:'text/css', path:path.resolve('node_modules/leaflet/dist/leaflet.css'),
-}));
 await page.route(/\.json(?:\?|$)/, async (route) => {
   const pathname = new URL(route.request().url()).pathname;
   const basename = pathname.split('/').pop();
@@ -154,8 +150,9 @@ const initial = await page.evaluate(() => ({
   selectedTab:document.querySelector('.simple-day[aria-selected="true"]')?.dataset.simpleDay,
   panelOwner:document.querySelector('#simple-selected-day-content')?.getAttribute('aria-labelledby'),
   panelTone:document.querySelector('.simple-day-context')?.dataset.selectedTone,
-  connectorHeight:parseFloat(getComputedStyle(document.querySelector('.simple-day[aria-selected="true"]'),'::after').height),
-  panelBorder:parseFloat(getComputedStyle(document.querySelector('#simple-selected-day-content')).borderTopWidth),
+  selectedBorder:parseFloat(getComputedStyle(document.querySelector('.simple-day[aria-selected="true"]')).borderBottomWidth),
+  distinctDay:getComputedStyle(document.querySelector('.simple-day[aria-selected="true"]')).backgroundColor !==
+    getComputedStyle(document.querySelector('.simple-day[aria-selected="false"]')).backgroundColor,
   selectorBeforeDecision:Boolean(document.querySelector('#simple-three-days')?.compareDocumentPosition(document.querySelector('#simple-decision')) & Node.DOCUMENT_POSITION_FOLLOWING),
   navVisible:getComputedStyle(document.querySelector('.simple-bottom-nav')).display !== 'none',
   weatherItems:document.querySelectorAll('.simple-weather-item').length,
@@ -190,7 +187,7 @@ if (initial.tabs !== 3) throw new Error(`expected 3 day tabs, got ${initial.tabs
 if (initial.selectedTab !== String(offOffset)) throw new Error(`unexpected initial selected tab: ${initial.selectedTab}`);
 if (initial.panelOwner !== `simple-day-tab-${offOffset}`) throw new Error(`selected panel belongs to ${initial.panelOwner}`);
 if (initial.panelTone !== 'off-hours') throw new Error(`unexpected selected panel tone: ${initial.panelTone}`);
-if (initial.connectorHeight < 16 || initial.panelBorder < 2) throw new Error('selected day is not visually connected to its panel');
+if (!initial.distinctDay || initial.selectedBorder < 3) throw new Error('selected day needs a distinct background and underline');
 if (!initial.selectorBeforeDecision) throw new Error('three-day selector must precede the decision');
 if (!initial.navVisible) throw new Error('bottom navigation is hidden');
 if (initial.weatherItems < 4) throw new Error(`expected four weather context cards, got ${initial.weatherItems}`);

@@ -17,3 +17,5 @@ public/_debug-*
 # Les assets statiques restent versionnés
 !public/index.html
 !public/reasons-debug.js
+node_modules/
+visual-artifacts/

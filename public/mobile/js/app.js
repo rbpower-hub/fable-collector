@@ -3,10 +3,11 @@
 import { clearCache, loadCatalog, loadHourlyAssessment, loadSpot } from './data.js';
 import { freshnessState } from '../../js/navigation-verdicts.js';
 import { parseThresholds } from './thresholds.js';
-import { classifySeries } from './hour-verdict.js';
+import { classifySeries, measurement } from './hour-verdict.js';
 import {
-  applyEngineAssessment, assessmentsByTime, currentEngineWindow,
+  applyEngineAssessment, assessmentsByTime,
 } from './engine-assessment.js';
+import { currentIndex } from './bulletin.js';
 import { renderDecision } from './decision.js';
 import { renderSpot } from './spot.js';
 import { renderCarte, destroyMap } from './carte.js';
@@ -41,13 +42,13 @@ function buildRows(spot, config, th, assessmentPayload) {
       time,
       day: dayKey(time),
       dayLabel: dayShort(time),
-      wind: display.wind ?? Number(hourly.wind_speed_10m?.[index]),
-      gust: display.gust ?? Number(hourly.wind_gusts_10m?.[index]),
-      hs: display.hs ?? Number(hourly.hs?.[index] ?? hourly.wave_height?.[index]),
-      tp: display.tp ?? Number(hourly.tp?.[index] ?? hourly.wave_period?.[index]),
-      direction: display.direction ?? Number(hourly.wind_direction_10m?.[index]),
-      temperature: Number(hourly.temperature_2m?.[index]),
-      uv: Number(hourly.uv_index?.[index]),
+      wind: display.wind ?? measurement(hourly.wind_speed_10m?.[index]),
+      gust: display.gust ?? measurement(hourly.wind_gusts_10m?.[index]),
+      hs: display.hs ?? measurement(hourly.hs?.[index] ?? hourly.wave_height?.[index]),
+      tp: display.tp ?? measurement(hourly.tp?.[index] ?? hourly.wave_period?.[index]),
+      direction: display.direction ?? measurement(hourly.wind_direction_10m?.[index]),
+      temperature: measurement(hourly.temperature_2m?.[index]),
+      uv: measurement(hourly.uv_index?.[index]),
       state: verdict.state,
       hard: verdict.hard,
       reasons: verdict.reasons,
@@ -55,7 +56,7 @@ function buildRows(spot, config, th, assessmentPayload) {
       metrics: verdict.metrics,
       daylight: verdict.daylight,
       spreadSpeed: verdict.metrics.spreadSpeed,
-      spreadHs: verdict.metrics.spreadHs,
+      spreadHs: verdict.metrics.hsSpread ?? verdict.metrics.spreadHs,
     };
   });
 }
@@ -129,7 +130,9 @@ async function paint() {
     if (!freshnessState(status).fresh || status?.build_ok === false) {
       throw new Error('Données anciennes ou indisponibles. Nouvelle tentative automatique dans une minute.');
     }
-    const rows = await rowsFor(state.spotSlug);
+    const slug = state.spotSlug;
+    const rows = await rowsFor(slug);
+    if (state.spotSlug !== slug) return;
     const entry = state.catalog.spots.find((item) => item.slug === state.spotSlug);
     viewHost.textContent = '';
     if (!rows.length) {
@@ -144,7 +147,7 @@ async function paint() {
         th: state.th,
         spot: entry,
         generatedAt: state.catalog.generatedAt,
-        engineWindow: currentEngineWindow(entry.engine),
+        catalog: state.catalog,
         state,
       });
     } else if (state.view === 'spot') {
@@ -153,7 +156,7 @@ async function paint() {
         rows,
         th: state.th,
         spot: entry,
-        dayKey: state.dayKey ?? rows[0].day,
+        dayKey: state.dayKey ?? rows[currentIndex(rows)]?.day ?? rows[0].day,
         rulesDigest: state.th?.digest ?? null,
         onBack: () => navigate('decision'),
         onDay: (key) => navigate('spot', { dayKey: key }),
@@ -179,7 +182,7 @@ async function paint() {
 async function computeVerdicts() {
   await Promise.all(state.catalog.spots.map(async (entry) => {
     const rows = await rowsFor(entry.slug);
-    state.verdicts.set(entry.slug, rows[0]?.state ?? 'nogo');
+    state.verdicts.set(entry.slug, rows[currentIndex(rows)]?.state ?? 'unknown');
   }));
 }
 
@@ -205,7 +208,8 @@ function renderTopbar() {
     text: item.name,
   })));
 
-  const config = home?.config;
+  const freshness = freshnessState(state.catalog.status);
+  const stale = !freshness.fresh || state.catalog.status?.build_ok === false;
   bar.append(
     h('div', { class: 'fb-topbar__meta' }, [
       h('div', { style: 'display:flex;align-items:center;gap:4px' }, [
@@ -214,14 +218,14 @@ function renderTopbar() {
       ]),
       h('span', {
         class: 'fb-topbar__sub',
-        text: config
-          ? `${config.lat.toFixed(3)} N / ${config.lon.toFixed(3)} E · ${state.catalog.tz}`
-          : state.catalog.tz,
+        text: 'Heure de Tunis',
       }),
     ]),
-    h('span', { class: 'fb-freshness' }, [
-      h('span', { class: 'fb-freshness__dot' }),
-      h('span', { text: `v${state.catalog.collectorVersion ?? '—'}` }),
+    h('span', { class: 'fb-freshness', role: 'status' }, [
+      h('span', { text: stale ? 'Données périmées' :
+        (freshness.delayed ? 'Retard · ' : 'Actualisé à ') + new Intl.DateTimeFormat('fr', {
+          timeZone: 'Africa/Tunis', hour: '2-digit', minute: '2-digit',
+        }).format(new Date(state.catalog.status.generated_at)) }),
     ]),
   );
 }
@@ -244,12 +248,23 @@ async function refreshData() {
     }
     readHash();
     if (!state.spotSlug) throw new Error('aucun spot publié');
+    const active = document.activeElement;
+    const controls = () => [...app.querySelectorAll('button,select,input'), ...navHost.querySelectorAll('button')];
+    const key = el => [el.tagName, el.dataset.view, el.dataset.range, el.getAttribute('aria-label') || el.textContent].join('|');
+    const focus = controls().includes(active) ? key(active) : null;
+    const scroll = viewHost.querySelector('.fb-table-wrap')?.scrollTop;
     renderTopbar();
     paintNav();
     await paint();
+    const table = viewHost.querySelector('.fb-table-wrap');
+    if (table && scroll) table.scrollTop = scroll;
+    if (focus && document.activeElement === document.body) {
+      controls().find(el => key(el) === focus)?.focus({preventScroll:true});
+    }
     await computeVerdicts();
     if (state.view === 'carte') await paint();
   } catch (error) {
+    document.getElementById('fb-topbar').replaceChildren();
     state.catalog = null;
     state.rowsBySlug.clear();
     state.verdicts.clear();

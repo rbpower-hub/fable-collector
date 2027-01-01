@@ -114,7 +114,7 @@ export function renderCarte(host, ctx) {
   const plan = dest ? routePlan(dest, sites, home.slug) : null;
   const blocker = dest ? blockerFor(windows, dest.path) : null;
 
-  const destState = dest ? (verdicts.get(dest.slug) ?? 'nogo') : 'nogo';
+  const destState = dest ? (verdicts.get(dest.slug) ?? 'unknown') : 'unknown';
   const blocked = Boolean(blocker && blocker.status === 'blocked');
 
   host.append(h('div', { class: 'fb-topbar', style: 'padding-left:0;padding-right:0' }, [
@@ -128,7 +128,8 @@ export function renderCarte(host, ctx) {
     ]),
     blocked
       ? h('span', { class: 'fb-badge fb-badge--nogo' }, [icon('block', { size: 13, width: 2.2 }), h('span', { text: 'BLOQUÉ' })])
-      : stateBadge(destState),
+      : destState === 'unknown' ? h('span', {text:'Heure indisponible'}) :
+        h('div', {class:'fb-card__note'}, ['Heure en cours ', stateBadge(destState)]),
   ]));
 
   // Selecteur de destination
@@ -155,7 +156,7 @@ export function renderCarte(host, ctx) {
     ? `Premier bloqueur à ${blocker.first.location_name}, phase ${blocker.first.phase}, `
       + `${hourLabel(blocker.first.time)} : ${blocker.first.reason_fr ?? (blocker.first.reasons ?? []).join(', ')}.`
     : plan
-      ? `Corridor indicatif. ${blocker?.hasWindow ? 'Fenêtre validée par le moteur.' : 'Aucune fenêtre validée sur l’horizon.'}`
+      ? `Corridor indicatif. ${blocker?.hasWindow ? 'Créneaux à consulter dans Décision.' : 'Aucun créneau confirmé.'}`
       : 'Sélectionnez une destination.';
   summary.append(
     icon(blocked ? 'warning' : 'compass', { size: 15, stroke: blocked ? 'var(--nogo)' : 'var(--accent)', width: 2 }),

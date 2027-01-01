@@ -14,7 +14,7 @@
 
   --ink-1: #eaf1fa;
   --ink-2: #9db1c8;
-  --ink-3: #6d829b;
+  --ink-3: #a1b7cd;
   --hairline: rgba(233, 241, 250, 0.10);
   --hairline-soft: rgba(233, 241, 250, 0.06);
   --grid: #1d2b3f;
@@ -23,16 +23,16 @@
   --accent-wash: rgba(53, 193, 232, 0.16);
   --accent-edge: rgba(53, 193, 232, 0.55);
 
-  --wind: #3987e5;
-  --gust: #d95926;
+  --wind: #69b6ff;
+  --gust: #ff9962;
   --gust-wash: rgba(217, 89, 38, 0.16);
-  --swell: #199e70;
+  --swell: #4ac89b;
   --swell-wash: rgba(25, 158, 112, 0.14);
 
-  --go: #0ca30c;
+  --go: #58d7a3;
   --prudent: #fab219;
   --prudent-wash: rgba(250, 178, 25, 0.25);
-  --nogo: #d03b3b;
+  --nogo: #ff9492;
   --nogo-wash: rgba(208, 59, 59, 0.32);
 
   --r-sm: 7px;
@@ -448,4 +448,28 @@ a:hover { color: #6ad4f2; }
 
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
+}
+
+/* Bulletin du port */
+.fb-bulletin { border-block: 1px solid var(--hairline); padding: 17px 0; }
+.fb-date { color: var(--ink-2); font-size: 14px; }
+.fb-bulletin h1 { margin: 5px 0 7px; font-size: 24px; line-height: 1.15; color: var(--prudent); }
+.fb-bulletin[data-verdict=NO_GO] h1 { color: var(--nogo); }
+.fb-bulletin[data-verdict=GO_FAMILY] h1 { color: var(--go); }
+.fb-bulletin .fb-body { font-size: 15px; line-height: 1.45; }
+.fb-hour { width: 100%; height: 32px; accent-color: var(--accent); margin: 0; }
+.fb-card { background: transparent; border: 0; padding: 6px 0; }
+.fb-chip-row { flex-wrap: wrap; }
+.fb-chip { min-height: 40px; font-size: 13px; padding: 0 5px; }
+.fb-toggle button { min-height: 36px; }
+.fb-card__note, .fb-topbar__sub, .fb-freshness, .fb-tag, .fb-badge { font-size: 13px; }
+.fb-spot-select { max-width: 100%; min-height: 40px; }
+.fb-freshness { border: 0; background: transparent; padding: 0; }
+.fb-view { gap: 12px; }
+.fb-view :focus-visible, .fb-nav :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+[hidden] { display: none !important; }
+@media (max-width: 380px) {
+  .fb-readout { flex-wrap: wrap; }
+  .fb-topbar { flex-wrap: wrap; }
+  .fb-topbar__meta { min-width: 150px; }
 }

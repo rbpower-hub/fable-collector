@@ -50,10 +50,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Setup Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.11"
 
@@ -142,7 +142,7 @@ jobs:
       - name: Trigger collection recovery
         id: recover
         if: always() && steps.check.outputs.result == 'persistent_failure'
-        uses: actions/github-script@v8
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         with:
           script: |
             await github.rest.actions.createWorkflowDispatch({
@@ -236,7 +236,7 @@ jobs:
 
       - name: Open or update issue on persistent failure
         if: always() && steps.check.outputs.result == 'persistent_failure' && steps.confirm.outputs.result != 'healthy'
-        uses: actions/github-script@v8
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         with:
           script: |
             const fs = require('fs');
@@ -316,7 +316,7 @@ jobs:
 
       - name: Close recovered healthcheck incident
         if: always() && (steps.check.outputs.result == 'healthy' || steps.confirm.outputs.result == 'healthy')
-        uses: actions/github-script@v8
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         with:
           script: |
             const title =

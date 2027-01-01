@@ -3,15 +3,21 @@
  *
  * Portage direct de fable/window_policy.py (hard_reasons,
  * standard_wave_reasons, hour_ok_for_phase) pour la phase "transit" hors
- * mouillage abrite. Le moteur Python reste la reference : cette copie existe
- * parce que le JSON publie n'expose pas encore de verdict heure par heure.
- * Toute divergence est un bug de ce fichier, pas une regle nouvelle.
+ * mouillage abrite. Repli indicatif si l’évaluation horaire publiée manque.
  */
+
+// Null, blank and missing values are not measurements. Zero is a valid reading.
+export function measurement(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : NaN;
+  if (typeof value !== 'string' || !value.trim()) return NaN;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : NaN;
+}
 
 const HOUR_RE = /T(\d{2}):/;
 
 function normaliseAngle(angle) {
-  const value = Number(angle);
+  const value = measurement(angle);
   if (!Number.isFinite(value)) return null;
   return ((value % 360) + 360) % 360;
 }
@@ -37,32 +43,32 @@ export function metricsAtHour(spot, index, sectors) {
   const models = spot?.models ?? {};
   for (const [source, payload] of Object.entries(models)) {
     const hourly = payload?.hourly ?? {};
-    const speed = Number(hourly.wind_speed_10m?.[index]);
-    const gust = Number(hourly.wind_gusts_10m?.[index]);
+    const speed = measurement(hourly.wind_speed_10m?.[index]);
+    const gust = measurement(hourly.wind_gusts_10m?.[index]);
     if (!Number.isFinite(speed) || !Number.isFinite(gust)) continue;
     windScenarios.push({
       source,
       speed,
       gust,
       gustDelta: gust - speed,
-      direction: Number(hourly.wind_direction_10m?.[index]),
-      code: Number(hourly.weather_code?.[index]),
-      visibilityKm: Number(hourly.visibility?.[index]) / 1000,
+      direction: measurement(hourly.wind_direction_10m?.[index]),
+      code: measurement(hourly.weather_code?.[index]),
+      visibilityKm: measurement(hourly.visibility?.[index]) / 1000,
     });
   }
   if (!windScenarios.length) {
     const hourly = spot?.hourly ?? {};
-    const speed = Number(hourly.wind_speed_10m?.[index]);
-    const gust = Number(hourly.wind_gusts_10m?.[index]);
+    const speed = measurement(hourly.wind_speed_10m?.[index]);
+    const gust = measurement(hourly.wind_gusts_10m?.[index]);
     if (Number.isFinite(speed) && Number.isFinite(gust)) {
       windScenarios.push({
         source: spot?.forecast_primary?.model ?? 'primaire',
         speed,
         gust,
         gustDelta: gust - speed,
-        direction: Number(hourly.wind_direction_10m?.[index]),
-        code: Number(hourly.weather_code?.[index]),
-        visibilityKm: Number(hourly.visibility?.[index]) / 1000,
+        direction: measurement(hourly.wind_direction_10m?.[index]),
+        code: measurement(hourly.weather_code?.[index]),
+        visibilityKm: measurement(hourly.visibility?.[index]) / 1000,
       });
     }
   }
@@ -70,14 +76,14 @@ export function metricsAtHour(spot, index, sectors) {
   const waveScenarios = [];
   for (const [source, payload] of Object.entries(spot?.marine_models ?? {})) {
     const hourly = payload?.hourly ?? {};
-    const hs = Number(hourly.wave_height?.[index]);
-    const tp = Number(hourly.wave_period?.[index]);
+    const hs = measurement(hourly.wave_height?.[index]);
+    const tp = measurement(hourly.wave_period?.[index]);
     if (!Number.isFinite(hs)) continue;
     waveScenarios.push({ source, hs, tp: Number.isFinite(tp) ? tp : null });
   }
   if (!waveScenarios.length) {
-    const hs = Number(spot?.hourly?.hs?.[index]);
-    const tp = Number(spot?.hourly?.tp?.[index]);
+    const hs = measurement(spot?.hourly?.hs?.[index]);
+    const tp = measurement(spot?.hourly?.tp?.[index]);
     if (Number.isFinite(hs)) {
       waveScenarios.push({ source: 'primaire', hs, tp: Number.isFinite(tp) ? tp : null });
     }

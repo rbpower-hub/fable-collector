@@ -1,5 +1,4 @@
-# Runtime dependencies (GitHub Actions + local).
-# NOTE: v1 listed `requests` but the code only ever used urllib — removed.
-pyyaml>=6.0
-astral>=3.2,<4
-tzdata>=2024.1
+# Runtime. Keep in sync with requirements.lock used in CI.
+PyYAML==6.0.5
+astral==3.2
+tzdata==2026.6

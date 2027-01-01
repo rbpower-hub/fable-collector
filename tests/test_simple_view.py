@@ -17,9 +17,9 @@ def test_dashboard_loads_isolated_simple_view():
 def test_simple_view_is_decision_first_and_keeps_no_go_reasons_collapsed():
     script = (ROOT / "public" / "simple-view.js").read_text(encoding="utf-8")
 
-    assert "SORTIE POSSIBLE" in script
-    assert "SORTIE PRUDENTE" in script
-    assert "SORTIE DÉCONSEILLÉE" in script
+    assert "Sortie possible" in script
+    assert "Sortie prudente" in script
+    assert "Sortie déconseillée" in script
     assert 'id="simple-reasons" class="simple-reasons" hidden' in script
     assert 'aria-expanded="false"' in script
     assert "diagnostics.first_blocker" in script

@@ -20,7 +20,7 @@ concurrency:
 jobs:
   visual-recipe:
     name: visual — ${{ matrix.id }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     strategy:
       fail-fast: false
@@ -41,7 +41,7 @@ jobs:
           - id: mobile-offhours-fr-nautical
             case: mobile__off-hours-activities__fr__nautical
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Prepare visual diagnostics
         run: |
@@ -49,7 +49,7 @@ jobs:
           echo "visual recipe suite started from: ${{ matrix.case }}" > visual-artifacts/run.log
 
       - name: Setup Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.11"
           cache: "pip"
@@ -57,17 +57,22 @@ jobs:
       - name: Install Python dependencies
         run: |
           python -m pip install --quiet --upgrade pip
-          pip install --quiet -r requirements.txt
+          pip install --quiet --require-hashes -r requirements.lock
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
 
-      - name: Install browser and local Leaflet
+      - name: Install browser
         run: |
-          npm install --silent --no-save playwright@1.54.1 leaflet@1.9.4
-          npx playwright install --with-deps chromium >/tmp/playwright-install.log 2>&1
+          npm ci --prefix tests/visual --ignore-scripts --no-fund --no-audit
+          if command -v google-chrome >/dev/null; then
+            google-chrome --version
+            echo "FABLE_CHROME_CHANNEL=chrome" >> "$GITHUB_ENV"
+          else
+            tests/visual/node_modules/.bin/playwright install --with-deps chromium
+          fi
 
       - name: Build the published dashboard locally
         run: |
@@ -78,24 +83,7 @@ jobs:
 
           page = Path("public/index.html")
           patch_dashboard_index(page)
-
-          vendor = Path("public/vendor")
-          vendor.mkdir(parents=True, exist_ok=True)
-          html = page.read_text(encoding="utf-8")
-          html = html.replace(
-              "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css",
-              "./vendor/leaflet.css",
-          )
-          html = html.replace(
-              "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js",
-              "./vendor/leaflet.js",
-          )
-          page.write_text(html, encoding="utf-8")
           PY
-          cp node_modules/leaflet/dist/leaflet.css public/vendor/leaflet.css
-          cp node_modules/leaflet/dist/leaflet.js public/vendor/leaflet.js
-          mkdir -p public/vendor/images
-          cp node_modules/leaflet/dist/images/* public/vendor/images/
 
       - name: Start local board
         run: |
@@ -165,12 +153,13 @@ jobs:
       - name: Run Mobile UI V2 selected-day visual
         if: matrix.id == 'mobile-fresh-fr-nautical'
         run: |
+          timeout 45s node tests/visual/mobile-bulletin.mjs
           node --check tests/visual/mobile-v2.mjs
           timeout --signal=TERM --kill-after=5s 45s node tests/visual/mobile-v2.mjs
 
       - name: Upload visual recipe
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: fable-visual-${{ matrix.id }}
           path: |

@@ -82,9 +82,10 @@
       button.id = 'mobileSettingsBtn';
       button.type = 'button';
       button.className = 'btn';
-      button.textContent = '⚙️';
+      button.innerHTML = '<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7h5m4 0h9M3 17h9m4 0h5"/><circle cx="10" cy="7" r="2"/><circle cx="14" cy="17" r="2"/></svg>';
       tools.appendChild(button);
     }
+    button.setAttribute('aria-label', document.documentElement.lang === 'ar' ? 'الإعدادات' : copy().settings);
     const sheet = createSheet('mobile-settings-sheet', copy().settings);
     sheet.querySelector('h2').textContent = copy().settings;
     sheet.querySelector('.mobile-sheet-close').setAttribute('aria-label', copy().close);

@@ -208,7 +208,7 @@ function syncDayCards() {
     card.tabIndex = 0;
     card.setAttribute('aria-pressed', key === active ? 'true' : 'false');
     const label = `${text.selectDay}: ${formatDayLabel(key)}`;
-    card.setAttribute('aria-label', label);
+    card.removeAttribute('aria-label');
     card.title = label;
   });
 }
@@ -329,7 +329,7 @@ function renderStandardLine(line, row) {
   const renderKey = [language(), item.start, item.end, item.confidence].join('|');
   if (line.dataset.standardRenderKey === renderKey) return;
   line.dataset.standardRenderKey = renderKey;
-  line.innerHTML = `<div class="title">${esc(destination.dest_name || destination.dest_slug || '—')} <span class="go family">FAMILY GO</span></div>
+  line.innerHTML = `<div class="title">${esc(destination.dest_name || destination.dest_slug || '—')} <span class="go family">${language() === 'fr' ? 'Sortie famille' : 'FAMILY GO'}</span></div>
     <div class="small">${esc(formatDateTime(item.start))} → ${esc(formatDateTime(item.end))}</div>
     <div class="small">${esc(durationLabel(item.start, item.end))} · ${esc(copy().confidence)} ${esc(item.confidence || destination.confidence || '—')}</div>`;
 }

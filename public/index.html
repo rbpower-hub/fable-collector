@@ -5,7 +5,7 @@
   <title>TABLEAU DE BORD FABLE</title>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#0b1020" />
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
+  <link rel="stylesheet" href="./vendor/leaflet/leaflet.css" crossorigin=""/>
  
   <style>
  
@@ -304,10 +304,11 @@
     background-clip: padding-box;
   }
 </style>
+  <link rel="stylesheet" href="./bulletin.css">
 </head>
 <body>
 <header class="app-header">
-    <h1>🧭 FABLE: Tableau de Bord</h1>
+    <div class="brand">Fable</div>
   
     <div class="hdr-tools">
       <span id="gen" class="pill" aria-live="polite"></span>
@@ -387,7 +388,7 @@
 
 <div id="tooltip" class="tip" style="display:none;" role="tooltip"></div>
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="./vendor/leaflet/leaflet.js" crossorigin=""></script>
 <script src="./reasons-debug.js"></script>
 <script src="./decision-widgets.js?v=20260829-expert-nogo-v1"></script>
 <script src="./navigation-context.js?v=20260830-context-v1"></script>
@@ -1459,7 +1460,7 @@
             : '';
         const goTxt = compositeView
           ? (isOffHours ? `${copy.compositeGo} (${copy.outsideHours})` : copy.compositeGo)
-          : directionalGo || (isOffHours ? 'GO (hors horaires)' : 'FAMILY GO');
+          : directionalGo || (isOffHours ? copy.outsideHours : (LANG === 'fr' ? 'Sortie famille' : 'FAMILY GO'));
         const goCls = 'family';
         nowWinsKey.add(key);
         

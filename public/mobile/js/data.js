@@ -41,7 +41,7 @@ export async function loadCatalog() {
   const spots = (index?.spots ?? []).map((entry) => ({
     ...entry,
     config: byPath.get(entry.path) ?? byPath.get(entry.slug) ?? null,
-    engine: (windows?.windows ?? []).find((candidate) => {
+    engine: (Array.isArray(windows?.windows) ? windows.windows : []).find((candidate) => {
       const dest = String(candidate?.dest_slug ?? '').replace(/\.json$/, '');
       const path = String(entry.path ?? '').replace(/\.json$/, '');
       return dest === entry.slug || dest === path;

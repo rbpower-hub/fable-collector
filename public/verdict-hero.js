@@ -30,7 +30,7 @@
     goSoon: 'Pas aujourd’hui — prochaine fenêtre familiale sûre',
     noGo: 'Pas de sortie famille sur l’horizon météo',
     noReason: 'Aucune fenêtre familiale complète et sûre n’a été détectée.',
-    openMap: 'Voir sur la carte', seeReasons: 'Voir pourquoi', strict: 'FAMILY GO', prudent: 'GO PRUDENT',
+    openMap: 'Voir sur la carte', seeReasons: 'Voir pourquoi', strict: 'Sortie famille', prudent: 'Avec prudence',
     staleBadge: 'DONNÉES PÉRIMÉES', noDataBadge: 'DONNÉES ABSENTES', noGoBadge: 'NO-GO',
     qualityLabel: 'Qualité des prévisions', confidence: {
       high: 'Très bonne', medium: 'Bonne', low: 'Limitée — à reconfirmer avant de partir',

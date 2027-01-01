@@ -46,8 +46,8 @@ export function durationHours(hours) {
 }
 
 export function relativeAge(stamp, now = new Date()) {
-  const date = parseLocal(stamp);
-  if (!date) return '—';
+  const date = new Date(stamp);
+  if (!Number.isFinite(date.getTime())) return '—';
   const minutes = Math.round((now.getTime() - date.getTime()) / 60000);
   if (minutes < 0) return 'à l’instant';
   if (minutes < 60) return `il y a ${minutes} min`;

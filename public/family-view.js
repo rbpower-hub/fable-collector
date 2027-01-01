@@ -36,8 +36,8 @@
   } : {
     modeFamily: 'Vue Famille', modeExpert: 'Vue Expert',
     today: '3 jours', activities: 'Activités', map: 'Carte', details: 'Détails',
-    nextGo: 'Prochaine sortie familiale', noGo: 'Aucune fenêtre Family GO validée',
-    strict: 'FAMILY GO', prudent: 'GO PRUDENT', options: 'Options',
+    nextGo: 'Prochaine sortie familiale', noGo: 'Aucun créneau famille validé',
+    strict: 'Sortie famille', prudent: 'Avec prudence', options: 'Options',
     offshore: 'Créneaux long trajet', updated: 'Mise à jour', confidence: 'Qualité des prévisions',
     seeWindow: 'Voir la fenêtre', seeMap: 'Ouvrir la carte', seeActivities: 'Voir les activités',
     seeReasons: 'Voir les raisons', waiting: 'En attente de la prochaine fenêtre sûre.',
@@ -138,8 +138,8 @@
         .family-days{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:4px}.family-day{flex:0 0 min(82vw,330px);scroll-snap-align:start}
       }
       @media(max-width:520px){
-        .family-tab{padding:8px 10px;font-size:.9rem}.family-tab .family-tab-label{display:none}
-        .family-tab::after{content:attr(data-short);font-size:.84rem}
+        .family-tab{padding:8px 3px;font-size:.81rem;min-height:44px}.family-tab [aria-hidden]{display:none}
+        .family-board-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px}.family-tab{min-width:0;justify-content:center;white-space:normal}
         .family-summary-actions{display:grid;grid-template-columns:1fr 1fr;width:100%}.family-action{width:100%}
         .family-kpis{grid-template-columns:1fr}.family-kpi:last-child{grid-column:auto}
         .card{padding:13px;border-radius:12px}.window-line{padding:10px}.window-line .title{font-size:1rem;flex-wrap:wrap}
@@ -267,7 +267,9 @@
       const stateLabel = strict.length ? c.strict : prudent.length ? c.prudent : breakdown.longTrip ? 'TRAVEL' : 'NO-GO';
       const choices = [...strict, ...prudent].slice(0, 2).map((row) => {
         const tier = (row.windowItem.family_tier || row.destination.family_tier) === 'prudent' ? c.prudent : c.strict;
-        return `<div class="family-day-option"><b>${esc(row.destination.dest_name || row.destination.dest_slug)}</b><small>${esc(formatTime(row.windowItem.start))}–${esc(formatTime(row.windowItem.end))} · ${esc(tier)} · ${esc(row.windowItem.confidence || '—')}</small></div>`;
+        const quality = lang() === 'en' ? row.windowItem.confidence :
+          {high:'Élevée',medium:'Moyenne',low:'Limitée'}[String(row.windowItem.confidence).toLowerCase()];
+        return `<div class="family-day-option"><b>${esc(row.destination.dest_name || row.destination.dest_slug)}</b><small>${esc(formatTime(row.windowItem.start))}–${esc(formatTime(row.windowItem.end))} · ${esc(tier)} · ${esc(quality || '—')}</small></div>`;
       }).join('');
       const tripChoices = tripOptions.slice(0, choices ? 1 : 2).map((row) => `<div class="family-day-option"><b>🧭 ${esc(routeText(row))}</b><small>${esc(formatTime(row.windowItem.start))}–${esc(formatTime(row.windowItem.end))} · ${esc(row.windowItem.direction === 'return' ? c.return : c.outbound)}</small></div>`).join('');
       const empty = !choices && !tripChoices ? `<div class="family-day-empty">${esc(c.noWindow)}</div>` : '';
@@ -321,6 +323,7 @@
       const values = labels[button.dataset.familyTab];
       button.innerHTML = `<span aria-hidden="true">${values[0]}</span><span class="family-tab-label">${esc(values[1])}</span>`;
       button.dataset.short = values[2];
+      button.setAttribute('aria-label', values[2]);
     });
   }
 
@@ -328,11 +331,14 @@
     const next = VALID_TABS.has(tab) ? tab : 'today';
     document.body.dataset.familyTab = next;
     if (persist) localStorage.setItem(TAB_KEY, next);
-    document.querySelectorAll('[data-family-tab]').forEach((button) => {
+    document.querySelectorAll('#family-board-nav button[data-family-tab]').forEach((button) => {
       const active = button.dataset.familyTab === next;
       button.setAttribute('aria-selected', active ? 'true' : 'false');
       button.tabIndex = active ? 0 : -1;
     });
+    const panel = document.getElementById('dashboard-content');
+    panel?.setAttribute('role', 'tabpanel');
+    panel?.setAttribute('aria-labelledby', 'family-tab-' + next);
     if (next === 'map') setTimeout(() => {
       window.dispatchEvent(new Event('resize'));
       restoreMapSelection();
@@ -340,6 +346,9 @@
   }
 
   function setMode(mode, persist = true) {
+    const panel = document.getElementById('dashboard-content');
+    panel?.removeAttribute('role');
+    panel?.removeAttribute('aria-labelledby');
     if (mode === 'simple') {
       document.body.classList.remove('family-board-mode', 'expert-board-mode', 'simplified-view');
       return;
@@ -517,12 +526,27 @@
       const nav = document.createElement('nav');
       nav.id = 'family-board-nav';
       nav.className = 'family-board-nav';
-      nav.setAttribute('aria-label', 'FABLE family navigation');
+      nav.setAttribute('aria-label', 'Fable');
+      nav.setAttribute('role', 'tablist');
+      nav.addEventListener('keydown', event => {
+        const tabs = [...nav.querySelectorAll('button')];
+        const i = tabs.indexOf(event.target);
+        if (i < 0) return;
+        const step = document.documentElement.dir === 'rtl' ? -1 : 1;
+        const n = {Home:0, End:tabs.length-1, ArrowLeft:i-step, ArrowRight:i+step}[event.key];
+        if (n == null) return;
+        event.preventDefault();
+        const tab = tabs[(n + tabs.length) % tabs.length];
+        tab.click();
+        tab.focus();
+      });
       ['today', 'activities', 'map', 'details'].forEach((tab) => {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'family-tab';
         button.dataset.familyTab = tab;
+        button.id = 'family-tab-' + tab;
+        button.setAttribute('aria-controls', 'dashboard-content');
         button.setAttribute('role', 'tab');
         nav.appendChild(button);
       });

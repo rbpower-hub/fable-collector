@@ -1,13 +1,15 @@
 /** Ecran Decision : verdict, frise 72 h, jours suivants. */
 
 import { renderTimeline, renderTable } from './chart.js';
-import { dailyBest, currentOrNextRun } from './runs.js';
+import { dailyBest } from './runs.js';
 import {
-  dayShort, firstReasonText, hourLabel, num, relativeAge,
+  dayShort, firstReasonText, hourLabel, num,
 } from './format.js';
 import {
-  card, h, icon, metric, stateBadge, STATE_VAR,
+  card, h, icon, metric, STATE_VAR,
 } from './ui.js';
+
+import { bulletin, currentIndex } from './bulletin.js';
 
 const RANGE_ALL = 'all';
 
@@ -20,59 +22,12 @@ function confidenceLevel(rows) {
   return { level: 'low', label: 'faible', mean };
 }
 
-function verdictHero(state, ctx) {
-  const { rows, th, freshness, confidence, engineWindow } = ctx;
-  const run = currentOrNextRun(rows);
-  let title;
-  let detail;
-
-  if (engineWindow) {
-    title = `Fenêtre ${hourLabel(engineWindow.start)} → ${hourLabel(engineWindow.end)} · ${num(engineWindow.hours, 0)} h`;
-    detail = engineWindow.note ?? 'Fenêtre validée par le moteur.';
-  } else if (run) {
-    const from = rows[run.start];
-    // La borne haute est l'heure qui suit la derniere heure GO, comme le
-    // moteur : 12:00 -> 15:00 designe trois heures pleines.
-    const to = rows[run.end] ?? rows[run.end - 1];
-    title = `Fenêtre ${hourLabel(from.time)} → ${hourLabel(to.time)} · ${run.hours} h`;
-    const closer = rows[run.end];
-    const short = run.hours < th.windowMinHours;
-    detail = [
-      closer ? `Se referme sur ${firstReasonText(closer.familyReasons, closer.metrics)}.` : 'Fin de l’horizon.',
-      short ? `Le minimum famille est de ${th.windowMinHours} h.` : null,
-    ].filter(Boolean).join(' ');
-  } else {
-    title = 'Aucune heure GO sur l’horizon';
-    const worst = rows.find((row) => row.state === 'nogo') ?? rows[0];
-    detail = worst ? `Premier blocage : ${firstReasonText(worst.reasons, worst.metrics)}` : '';
-  }
-
-  const head = h('div', { class: 'fb-verdict__head' }, [
-    stateBadge(state),
-    h('div', { style: 'flex:1 1 auto' }),
-    h('div', { class: 'fb-confidence', dataset: { level: confidence.level } }, [
-      h('span'), h('span'), h('span'),
-    ]),
-    h('span', { class: 'fb-card__note', text: `confiance ${confidence.label}` }),
-  ]);
-
-  const spreadLine = Number.isFinite(confidence.mean)
-    ? h('div', { style: 'display:flex;align-items:center;gap:6px' }, [
-      icon('clock', { size: 13, stroke: 'var(--ink-3)', width: 2 }),
-      h('span', {
-        class: 'fb-card__note',
-        text: `Écart entre modèles de vent : ${num(confidence.mean, 0)} km/h en moyenne`,
-      }),
-    ])
-    : null;
-
-  return h('div', { class: 'fb-card' }, [
-    head,
-    h('div', { class: 'fb-verdict__title', text: title }),
-    h('div', { class: 'fb-body', text: detail }),
-    spreadLine ? h('div', { class: 'fb-rule' }) : null,
-    spreadLine,
-    freshness,
+function verdictHero(ctx, range) {
+  const info = bulletin(ctx.spot, ctx.catalog, ctx.rows, range);
+  return h('section', { class: 'fb-bulletin', role: 'status', dataset: { verdict: info.state } }, [
+    h('div', { class: 'fb-date', text: 'Sortie en famille · ' + dayShort(info.selectedDay + 'T12:00') }),
+    h('h1', { class: 'fb-verdict__title', text: info.title }),
+    ...info.detail.map(text => h('div', { class: 'fb-body', text })),
   ]);
 }
 
@@ -150,17 +105,8 @@ export function renderDecision(host, ctx) {
   const { rows, th, spot, state } = ctx;
   host.textContent = '';
 
-  const confidence = confidenceLevel(rows);
-  const freshness = h('div', { style: 'display:flex;align-items:center;gap:6px' }, [
-    icon('clock', { size: 13, stroke: 'var(--ink-3)', width: 2 }),
-    h('span', {
-      class: 'fb-card__note',
-      text: `Relevé ${hourLabel(ctx.generatedAt)} · ${relativeAge(ctx.generatedAt)}`,
-    }),
-  ]);
-
-  const nowRow = rows[0];
-  host.append(verdictHero(nowRow.state, { rows, th, freshness, confidence, engineWindow: ctx.engineWindow }));
+  const hero = h('div', {});
+  host.append(hero);
 
   // ---- carte frise ----
   const chartHost = h('div');
@@ -173,18 +119,43 @@ export function renderDecision(host, ctx) {
 
   const days = dailyBest(rows);
   const chips = [{ id: RANGE_ALL, label: `${rows.length} h` }]
-    .concat(days.map((day) => ({ id: day.key, label: day.label.split(' ')[0] })));
+    .concat(days.map((day) => ({ id: day.key, label: day.label })));
   const chipRow = h('div', { class: 'fb-chip-row' });
 
-  const view = { range: RANGE_ALL, selected: 0, mode: 'chart' };
+  const saved = state.decision?.slug === spot.slug ? state.decision : null;
+  const range = chips.some(c => c.id === saved?.range) ? saved.range : RANGE_ALL;
+  const view = { slug: spot.slug, range, selected: 0, mode: saved?.mode ?? 'chart' };
+  const cursor = h('input', {
+    type: 'range', class: 'fb-hour', min: '0', step: '1', 'aria-label': 'Heure des conditions',
+    onInput: event => { view.selected = Number(event.target.value); view.manual = true; paint(); },
+  });
 
   const visibleRows = () => (view.range === RANGE_ALL
     ? rows
     : rows.filter((row) => row.time.startsWith(view.range)));
 
+  const agreement = confidenceLevel(rows);
+  function selectHour() {
+    const subset = visibleRows();
+    const index = saved?.manual ? subset.findIndex(row => row.time === saved.time) : -1;
+    view.manual = index >= 0;
+    view.selected = view.manual ? index : Math.max(0, currentIndex(subset));
+    if (saved && (range !== saved.range || (saved.manual && index < 0))) {
+      host.prepend(h('p', {role:'status', text:'La période consultée est sortie des prévisions.'}));
+    }
+  }
+  selectHour();
+
   function paint() {
     const subset = visibleRows();
     view.selected = Math.max(0, Math.min(subset.length - 1, view.selected));
+    const selected = subset[view.selected];
+    view.time = selected.time;
+    hero.replaceChildren(verdictHero(ctx, view.range));
+    cursor.hidden = view.mode !== 'chart';
+    cursor.max = subset.length - 1;
+    cursor.value = view.selected;
+    cursor.setAttribute('aria-valuetext', selected.dayLabel + ' ' + hourLabel(selected.time));
     chartHost.hidden = view.mode !== 'chart';
     tableHost.hidden = view.mode !== 'table';
     readoutHost.hidden = view.mode !== 'chart';
@@ -198,7 +169,7 @@ export function renderDecision(host, ctx) {
         rows: subset,
         th,
         selected: view.selected,
-        onSelect: (index) => { view.selected = index; paint(); },
+        onSelect: (index) => { view.selected = index; view.manual = true; paint(); },
       });
       readoutHost.textContent = '';
       readoutHost.append(readout(subset[view.selected], th));
@@ -214,7 +185,7 @@ export function renderDecision(host, ctx) {
       dataset: { range: chip.id },
       'aria-pressed': 'false',
       text: chip.label,
-      onClick: () => { view.range = chip.id; view.selected = 0; paint(); },
+      onClick: () => { view.range = chip.id; view.manual = false; view.selected = Math.max(0, currentIndex(visibleRows())); paint(); },
     });
     chipRow.append(button);
   }
@@ -224,13 +195,16 @@ export function renderDecision(host, ctx) {
 
   const timelineCard = h('div', { class: 'fb-card' }, [
     h('div', { class: 'fb-card__head' }, [
-      h('span', { class: 'fb-card__title', text: `Vent et mer sur ${rows.length} h` }),
+      h('span', { class: 'fb-card__title', text: `Vent et mer` }),
       toggle,
     ]),
     chipRow,
     chartHost,
+    cursor,
     legend(),
     readoutHost,
+    h('span', {class:'fb-card__note', text: 'Accord des modèles de vent sur ' + rows.length + ' h · ' +
+      (agreement.mean === null ? 'non évalué' : num(agreement.mean) + ' km/h d’écart moyen') }),
     tableHost,
   ]);
   host.append(timelineCard);
@@ -253,7 +227,7 @@ export function renderDecision(host, ctx) {
     list.append(h('button', {
       type: 'button',
       class: 'fb-row',
-      onClick: () => { view.range = day.key; view.selected = 0; paint(); timelineCard.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); },
+      onClick: () => { view.range = day.key; view.manual = false; view.selected = Math.max(0, currentIndex(visibleRows())); paint(); timelineCard.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); },
     }, [
       rail,
       h('div', { class: 'fb-row__body' }, [
@@ -264,10 +238,10 @@ export function renderDecision(host, ctx) {
     ]));
   }
 
-  const anyLongEnough = days.some((day) => day.best && day.best.hours >= th.windowMinHours);
+
   host.append(card(
-    'Jours suivants',
-    anyLongEnough ? null : `aucune fenêtre ≥ ${th.windowMinHours} h`,
+    'Conditions par jour',
+    'Hors validation du trajet',
     [list],
   ));
 

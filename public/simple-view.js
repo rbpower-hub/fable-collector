@@ -9,6 +9,8 @@
     status: null,
     rules: {},
     forecast: {},
+    assessment: [],
+    forecastRequest: 0,
     recommendations: {},
     activeDay: 0,
     loading: true,
@@ -65,9 +67,9 @@
     qualityHigh:'High', qualityMedium:'Medium', qualityLimited:'Limited', qualityUnassessed:'Not assessed', outbound:'Outbound', return:'Return', departure:'Departure', arrival:'Arrival', beta:'Beta', review:'Review required', routeWind:'Wind along the route',
     duration:'Available duration', required:'Minimum duration', remaining:'Time remaining', inProgress:'In progress', fullDurationUnavailable:'The complete family-outing duration can no longer be completed', showOnMap:'Show route on map', modelsAgree:'weather models agree', transit:'Transit time', assumedSpeed:'Boat speed (assumed)', timeOnZone:'Target time on zone', localDeparture:'Local departure from port', conditionsMenu:'Weather conditions', activitiesMenu:'Suggested activities', familyMenu:'Switch to Family View',
   } : {
-    enter:'Vue Simple', exit:'Vue Famille', decision:'Décision', possible:'SORTIE POSSIBLE',
-    prudent:'SORTIE PRUDENTE', watch:'À SURVEILLER', watchDetail:'Conditions proches des seuils Family. Ce créneau n’est pas un GO : vérifiez la météo marine avant de décider.', blocked:'SORTIE DÉCONSEILLÉE', conditions:'Conditions défavorables',
-    why:'Pourquoi NO-GO ?', whyNoGo:'Pourquoi NO-GO', blocking:'Bloquant', primaryCause:'Cause principale', hide:'Masquer les raisons', route:'Ouvrir la carte', forecastQuality:'Qualité des prévisions', options:'Options',
+    enter:'Vue Simple', exit:'Vue Famille', decision:'Décision', possible:'Sortie possible',
+    prudent:'Sortie prudente', watch:'À SURVEILLER', watchDetail:'Conditions proches des seuils Family. Ce créneau n’est pas un GO : vérifiez la météo marine avant de décider.', blocked:'Sortie déconseillée', conditions:'Conditions défavorables',
+    why:'Voir les contrôles', whyNoGo:'Pourquoi NO-GO', blocking:'Bloquant', primaryCause:'Cause principale', hide:'Masquer les raisons', route:'Ouvrir la carte', forecastQuality:'Qualité des prévisions', options:'Options',
     updated:'Mise à jour', days:'3 jours', today:'Aujourd’hui', tomorrow:'Demain', noWindow:'Aucune fenêtre validée',
     details:'Détails', map:'Carte', more:'Plus', good:'Bonne', cautious:'Prudente', noGo:'NO-GO',
     next:'Meilleure fenêtre familiale', planning:'Aperçu sur trois jours', fresh:'Données fraîches', unavailable:'Indisponible',
@@ -293,12 +295,74 @@
       hourCycle:'h23',
     }).format(date));
   }
+  function local(fr, en, ar) {
+    return lang() === 'ar' ? ar : lang() === 'en' ? en : fr;
+  }
+  function timeRange(item) {
+    const stamp = value => shortDate(dateKey(value)) + ' ' + formatTime(value);
+    const end = dateKey(item.start) === dateKey(item.end) ? formatTime(item.end) : stamp(item.end);
+    return stamp(item.start) + ' – ' + end;
+  }
+  function gustChart() {
+    const day = dayKey(state.activeDay);
+    const start = state.activeDay === 0 ? tunisHour(new Date()) : 8;
+    const index = state.assessment.findIndex(row => dateKey(row.time) === day && tunisHour(row.time) === start);
+    if (index < 0) return '';
+    const series = state.assessment.slice(index,index+8);
+    const values = series.map(row => row.metrics?.wind?.max_gust_kmh);
+    if (series.length < 2 || !values.every(Number.isFinite)) return '';
+    const peak = Math.max(10,Math.ceil(Math.max(...values)/10)*10);
+    const points = values.map((v,i) => [8+i*304/(values.length-1), 94-v*84/peak]);
+    const labels = series.map((item,i) => formatTime(item.time) + ' · ' + Math.round(values[i]) + ' km/h');
+    const end = series.at(-1).time;
+    state.gustSeries = {series, points, labels};
+    const key = state.gustTime;
+    const selected = Math.max(0,series.findIndex(row => row.time === key));
+    const [x,y] = points[selected];
+    return `<section class="port-gusts">
+      <label for="port-hour">${local('Rafales maximales','Peak gusts','أقصى الهبّات')}
+      <output id="port-reading" dir="ltr" for="port-hour">${esc(labels[selected])}</output></label>
+      <div dir="ltr">
+        <svg viewBox="0 0 320 100" aria-hidden="true" fill="none">
+          <path d="M8 10H312 M8 38H312 M8 66H312 M8 94H312" stroke="var(--line)"/>
+          <polyline points="${points.join(' ')}" stroke="var(--port)" stroke-width="2.6" stroke-linejoin="round"/>
+          <circle cx="${x}" cy="${y}" r="5" fill="var(--port)" stroke="var(--card)" stroke-width="2"/>
+        </svg>
+        <input type="range" id="port-hour" aria-label="${local('Heure des rafales','Gust forecast time','ساعة الهبّات')}"
+          aria-valuetext="${esc(labels[selected])}" min="0" max="${values.length-1}" value="${selected}">
+        <div class="ends"><span>${esc(formatTime(series[0].time))}</span>
+        <span>${dateKey(end) !== day ? esc(shortDate(dateKey(end))) + ' · ' : ''}${esc(formatTime(end))}</span></div>
+      </div></section>`;
+  }
+  function currentReading() {
+    if (state.activeDay !== 0) return '';
+    const now = new Date();
+    const hour = state.assessment.find(item => dateKey(item.time) === dateKey(now) &&
+      tunisHour(item.time) === tunisHour(now));
+    if (!hour) return '';
+    const gust = hour.metrics?.wind?.max_gust_kmh;
+    const hs = hour.metrics?.wave?.display_hs_m;
+    const items = [formatTime(hour.time)];
+    if (Number.isFinite(gust)) items.push(local('rafales', 'gusts', 'هبّات') + ' ' + Math.round(gust) + ' km/h');
+    if (Number.isFinite(hs)) items.push(local('vagues', 'waves', 'الأمواج') + ' ' +
+      hs.toLocaleString(lang(), {maximumFractionDigits:2}) + ' m');
+    return items.length > 1 ? items.join(' · ') : '';
+  }
+  function navIcon(key) {
+    const paths = {
+      decision:'M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M16 8l-3 5-5 3 3-5Z',
+      days:'M4 5h16v15H4zM4 10h16M8 3v4m8-4v4',
+      map:'M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15',
+      more:'M4 12h2m5 0h2m5 0h2',
+    };
+    return `<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[key]}"/></svg>`;
+  }
   function blockerText(blocked) {
     const diagnostics = blocked?.diagnostics || {};
-    if (lang() === 'ar') return copy().conditions;
+    if (lang() === 'ar') return diagnostics.first_blocker?.reason_ar || diagnostics.summary_ar;
     return lang() === 'en'
-      ? diagnostics.summary_en || diagnostics.first_blocker?.reason_en
-      : diagnostics.summary_fr || diagnostics.first_blocker?.reason_fr;
+      ? diagnostics.first_blocker?.reason_en || diagnostics.summary_en
+      : diagnostics.first_blocker?.reason_fr || diagnostics.summary_fr;
   }
   function hasMarineDataError(data) {
     return (data?.windows || []).some((destination) => {
@@ -339,13 +403,15 @@
     const offHoursKey = counts.offHours ? `<span class="simple-key off-hours">${esc(c.offHoursSlot)}</span>` : '';
     const watchKey = counts.watch ? `<span class="simple-key watch">${esc(c.watch)}</span>` : '';
     const travelKey = counts.longTrip ? `<span class="simple-key travel">${esc(c.longTripSlot)}</span>` : '';
-    return `<section id="simple-timeline" class="simple-panel"><div class="simple-panel-head"><h2>🕒 ${esc(c.timeline)}</h2><span class="simple-panel-note">05–21 h</span></div><div class="simple-timeline" role="img" aria-label="${esc(c.timeline)} — ${esc(dayLabel(key,state.activeDay))}">${hours.map((hour) => `<span class="simple-hour ${hourlyTone(rows,key,hour)}" title="${String(hour).padStart(2,'0')}:00"></span>`).join('')}</div><div class="simple-axis"><span>05 h</span><span>13 h</span><span>21 h</span></div><div class="simple-legend"><span class="simple-key good">GO</span><span class="simple-key prudent">${esc(c.cautious)}</span>${watchKey}${offHoursKey}${travelKey}<span class="simple-key">${esc(c.noGo)}</span></div></section>`;
+    return `<section id="simple-timeline" class="simple-panel"><div class="simple-panel-head"><h2>${esc(c.timeline)}</h2><span class="simple-panel-note">05–21 h</span></div><div class="simple-timeline" role="img" aria-label="${esc(c.timeline)} — ${esc(dayLabel(key,state.activeDay))}">${hours.map((hour) => `<span class="simple-hour ${hourlyTone(rows,key,hour)}" title="${String(hour).padStart(2,'0')}:00"></span>`).join('')}</div><div class="simple-axis"><span>05 h</span><span>13 h</span><span>21 h</span></div><div class="simple-legend"><span class="simple-key good">GO</span><span class="simple-key prudent">${esc(c.cautious)}</span>${watchKey}${offHoursKey}${travelKey}<span class="simple-key">${esc(c.noGo)}</span></div></section>`;
   }
   function seriesForWindow(best, key) {
     const hourly = state.forecast?.hourly || {}; const times = hourly.time || [];
-    const start = best ? new Date(best.windowItem.start).getTime() : new Date(`${key}T05:00:00`).getTime();
-    const end = best ? new Date(best.windowItem.end).getTime() : new Date(`${key}T21:00:00`).getTime();
-    const indexes = times.map((value,index) => ({index,time:new Date(value).getTime()})).filter(({time}) => time >= start && time <= end).map(({index}) => index);
+    // Offset-less samples are local wall times at the port, never at the viewer.
+    const localTime = value => Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/.test(value) ? value : value + '+01:00');
+    const start = best ? localTime(best.windowItem.start) : localTime(`${key}T00:00:00`);
+    const end = best ? localTime(best.windowItem.end) : localTime(`${key}T23:59:59`);
+    const indexes = times.map((value,index) => ({index,time:localTime(value)})).filter(({time}) => time >= start && time <= end).map(({index}) => index);
     const values = (name) => indexes.map((index) => hourly[name]?.[index])
       .filter((value) => value !== null && value !== undefined && value !== '')
       .map(Number).filter(Number.isFinite);
@@ -405,7 +471,9 @@
     const maxWave = data.wave.length ? Math.max(...data.wave) : null;
     const windLimit = Number(state.forecast?.meta?.rules?.wind?.family_max_kmh || 22);
     const waveLimit = Number(state.forecast?.meta?.rules?.sea?.family_max_hs_m || .5);
-    const start = best ? formatTime(best.windowItem.start) : '05:00'; const end = best ? formatTime(best.windowItem.end) : '21:00';
+    const stamps = state.forecast?.hourly?.time || [];
+    const start = best ? formatTime(best.windowItem.start) : stamps[data.indexes[0]]?.slice(11,16);
+    const end = best ? formatTime(best.windowItem.end) : stamps[data.indexes.at(-1)]?.slice(11,16);
     const range = (values, digits, unit) => values.length ? `${Math.min(...values).toFixed(digits)}–${Math.max(...values).toFixed(digits)} ${unit}` : '—';
     const weatherItems = [];
     const item = (kind, label, value, detail = '') => `<div class="simple-weather-item" data-weather-kind="${kind}"><span class="simple-weather-icon">${weatherIcon(kind)}</span><span class="simple-weather-label">${esc(label)}</span><strong class="simple-weather-value">${esc(value)}</strong>${detail ? `<small class="simple-weather-detail">${esc(detail)}</small>` : ''}</div>`;
@@ -431,7 +499,7 @@
     }
     const weather = weatherItems.length ? `<div class="simple-weather-grid" aria-label="${esc(c.weather)}">${weatherItems.join('')}</div>` : '';
     const trendCharts = `<div class="simple-condition"><span class="simple-condition-label">${esc(c.wind)}</span><strong class="simple-condition-value">${maxWind === null ? '—' : `${maxWind.toFixed(0)} km/h`}<small class="simple-condition-range">${esc(range(data.wind,0,'km/h'))}</small></strong>${chart(data.wind,{unit:'km/h',threshold:windLimit,start,end})}</div><div class="simple-condition wave"><span class="simple-condition-label">${esc(c.wave)}</span><strong class="simple-condition-value">${maxWave === null ? '—' : `${maxWave.toFixed(2)} m`}<small class="simple-condition-range">${esc(range(data.wave,2,'m'))}</small></strong>${chart(data.wave,{unit:'m',threshold:waveLimit,start,end})}</div>`;
-    return `<section id="simple-conditions" class="simple-panel"><div class="simple-panel-head"><h2>〽️ ${esc(c.trends)}</h2></div><div class="simple-condition-grid">${trendCharts}${weather}<div class="simple-condition return"><span class="simple-condition-label">${esc(c.returnBy)}</span><strong class="simple-condition-value">${best ? formatTime(best.windowItem.end) : '—'}</strong></div></div></section>`;
+    return `<section id="simple-conditions" class="simple-panel"><div class="simple-panel-head"><h2>${esc(best ? c.trends : local('Conditions du jour','Daily conditions','ظروف اليوم'))}</h2></div><div class="simple-condition-grid">${trendCharts}${weather}<div class="simple-condition return" ${best && !window.FABLENavigationWindows?.isLongTripNavigationWindow?.(best) ? '' : 'hidden'}><span class="simple-condition-label">${esc(c.returnBy)}</span><strong class="simple-condition-value">${best ? formatTime(best.windowItem.end) : '—'}</strong></div></div></section>`;
   }
   /* Le moteur publie les activites principales ecartees et la limite qui les
      bloque : autant le dire ici plutot que de laisser un message generique. */
@@ -576,7 +644,7 @@
         : '';
       return `<article class="simple-activity"><span class="simple-activity-icon" aria-hidden="true">${esc(item.icon || '🌊')}</span><div><strong>${esc(label || c.activities)}</strong>${slotText}<small>${esc(familyActivityTip(item, record))}</small><span class="simple-activity-badge${secondary ? ' secondary' : ''}">${esc(badge)}</span>${rationale}</div></article>`;
     }).join('') : `<div class="simple-empty">${esc(activityContextLabel.empty)}${blockedNote(records, c)}</div>`;
-    return `<section id="simple-activities" class="simple-panel"><div class="simple-panel-head"><h2>🌊 ${esc(c.activities)}</h2><span class="simple-panel-note">${esc(activityContextLabel.note)}</span></div><div class="simple-activities">${content}</div></section>`;
+    return `<section id="simple-activities" class="simple-panel"><div class="simple-panel-head"><h2>${esc(c.activities)}</h2><span class="simple-panel-note">${esc(activityContextLabel.note)}</span></div><div class="simple-activities">${content}</div></section>`;
   }
   /* L'entete annoncait le nombre brut de lignes (49) au-dessus d'une liste de
      cinq. On annonce ce que l'utilisateur peut reellement choisir. */
@@ -589,7 +657,7 @@
        annoncait 2. `navigationWindowBreakdown` separe les categories. */
     const counts = window.FABLENavigationWindows?.navigationWindowBreakdown?.(rows);
     if (!counts) return String(rows.length);
-    const parts = [`${counts.family} ${c.options.toLowerCase()}`];
+    const parts = [`${counts.family} ${local('famille','family','عائلية')}`];
     if (counts.offHours) parts.push(`${counts.offHours} ${c.offHoursSlot.toLowerCase()}`);
     if (counts.watch) parts.push(`${counts.watch} ${c.watch.toLowerCase()}`);
     if (counts.longTrip) parts.push(`${counts.longTrip} ${c.longTripSlot.toLowerCase()}`);
@@ -639,14 +707,14 @@
       const routeDetails = route?.local
         ? `<div class="simple-window-route"><div class="simple-window-route-row"><span aria-hidden="true">⚓</span><strong>${esc(c.localDeparture)} · ${esc(route.label)}</strong></div></div>`
         : route
-          ? `<div class="simple-window-route"><div class="simple-window-route-row"><span aria-hidden="true">⛵</span><strong>${esc(route.transit_label)} · ${esc(route.label)}<small>${esc(`${route.distance_km.toFixed(1)} km · ${route.distance_nm.toFixed(1)} NM`)}</small></strong></div><div class="simple-window-route-row"><span aria-hidden="true">🧭</span><strong>${esc(c.assumedSpeed)} · ${esc(route.speed_label)}</strong></div>${route.one_way ? '' : `<div class="simple-window-route-row"><span aria-hidden="true">⚓</span><strong>${esc(route.anchor_label)} · ${esc(c.timeOnZone)}</strong></div>`}<div class="simple-window-route-meta"><span>${esc(c.duration)} ${esc(`${duration.toFixed(duration % 1 ? 1 : 0)} h`)}</span><span>${esc(c.required)} ${esc(requiredLabel)}</span></div><div class="simple-window-route-winds" data-simple-route-winds="${index}" aria-live="polite"><span class="simple-window-wind-title">〽️ ${esc(c.routeWind)}</span><div class="simple-window-wind-flow"><span class="simple-window-wind-leg"><i class="simple-window-wind-dot" aria-hidden="true"></i><strong>${esc(route.one_way ? c.departure : c.outbound)}</strong><small data-simple-wind="${route.one_way ? 'departure' : 'outbound'}">…</small></span>${route.one_way || route.requires_return ? `<span class="simple-window-wind-arrow" aria-hidden="true">→</span><span class="simple-window-wind-leg return"><i class="simple-window-wind-dot" aria-hidden="true"></i><strong>${esc(route.one_way ? c.arrival : c.return)}</strong><small data-simple-wind="${route.one_way ? 'arrival' : 'return'}">…</small></span>` : ''}</div></div></div>`
+          ? `<div class="simple-window-route"><div class="simple-window-route-row"><span aria-hidden="true">⛵</span><strong>${esc(route.transit_label)} · ${esc(route.label)}<small>${esc(`${route.distance_km.toFixed(1)} km · ${route.distance_nm.toFixed(1)} NM`)}</small></strong></div><div class="simple-window-route-row"><span aria-hidden="true">🧭</span><strong>${esc(c.assumedSpeed)} · ${esc(route.speed_label)}</strong></div>${route.one_way ? '' : `<div class="simple-window-route-row"><span aria-hidden="true">⚓</span><strong>${esc(route.anchor_label)} · ${esc(c.timeOnZone)}</strong></div>`}<div class="simple-window-route-meta"><span>${esc(c.duration)} ${esc(`${duration.toFixed(duration % 1 ? 1 : 0)} h`)}</span><span>${esc(c.required)} ${esc(requiredLabel)}</span></div><div class="simple-window-route-winds" data-simple-route-winds="${index}" aria-live="polite"><span class="simple-window-wind-title">${esc(c.routeWind)}</span><div class="simple-window-wind-flow"><span class="simple-window-wind-leg"><i class="simple-window-wind-dot" aria-hidden="true"></i><strong>${esc(route.one_way ? c.departure : c.outbound)}</strong><small data-simple-wind="${route.one_way ? 'departure' : 'outbound'}">…</small></span>${route.one_way || route.requires_return ? `<span class="simple-window-wind-arrow" aria-hidden="true">→</span><span class="simple-window-wind-leg return"><i class="simple-window-wind-dot" aria-hidden="true"></i><strong>${esc(route.one_way ? c.arrival : c.return)}</strong><small data-simple-wind="${route.one_way ? 'arrival' : 'return'}">…</small></span>` : ''}</div></div></div>`
           : '';
       const status = late ? `<small class="simple-window-status">${esc(c.remaining)} : ${esc(remainingLabel)} · ${esc(c.fullDurationUnavailable)} (${esc(requiredLabel)})</small>` : '';
       const warning = late ? `<p class="simple-window-warning">⚠️ ${esc(c.fullDurationUnavailable)} : ${esc(c.required)} ${esc(requiredLabel)}.</p>` : '';
       const expanded = rowMatchesWindow(row);
-      return `<article class="simple-window-item${late ? ' in-progress' : ''}${expanded ? ' expanded' : ''}"><button class="simple-window-card" data-simple-action="window-details" data-simple-window-index="${index}" type="button" aria-expanded="${expanded}" aria-controls="simple-window-details-${index}"><span class="simple-window-heading"><strong class="simple-window-name">${esc(name)}</strong><span class="simple-window-badge ${tone}">${esc(label)}</span></span><span class="simple-window-quality" data-quality-level="${esc(quality.level)}"><span>${esc(c.forecastQuality)}</span><span class="quality-bars" aria-hidden="true"><i></i><i></i><i></i></span><strong>${esc(quality.label)}</strong></span><small class="simple-window-time">${esc(formatWindowStart(item.start))} → ${esc(formatTime(item.end))} · ${esc(`${duration.toFixed(duration % 1 ? 1 : 0)} h`)}${contextDetails ? ` · ${esc(contextDetails)}` : ''}</small>${modelAgreement}${status}<span class="simple-window-arrow" aria-hidden="true">›</span></button><div id="simple-window-details-${index}" class="simple-window-details"${expanded ? '' : ' hidden'}>${routeDetails}${late ? `<div class="simple-window-detail"><span>${esc(c.remaining)}</span><strong>${esc(remainingLabel)}</strong></div>` : ''}${warning}<button class="simple-window-map" data-simple-action="map-window" data-simple-window-index="${index}" type="button">🗺️ ${esc(c.showOnMap)}</button></div></article>`;
+      return `<article class="simple-window-item${late ? ' in-progress' : ''}${expanded ? ' expanded' : ''}"><button class="simple-window-card" data-simple-action="window-details" data-simple-window-index="${index}" type="button" aria-expanded="${expanded}" aria-controls="simple-window-details-${index}"><span class="simple-window-heading"><strong class="simple-window-name">${esc(name)}</strong><span class="simple-window-badge ${tone}">${esc(label)}</span></span><span class="simple-window-quality" data-quality-level="${esc(quality.level)}"><span>${esc(c.forecastQuality)}</span><span class="quality-bars" aria-hidden="true"><i></i><i></i><i></i></span><strong>${esc(quality.label)}</strong></span><small class="simple-window-time"><bdi dir="ltr">${esc(timeRange(item))}</bdi> · ${esc(`${duration.toFixed(duration % 1 ? 1 : 0)} h`)}${contextDetails ? ` · ${esc(contextDetails)}` : ''}</small>${modelAgreement}${status}<span class="simple-window-arrow" aria-hidden="true">›</span></button><div id="simple-window-details-${index}" class="simple-window-details"${expanded ? '' : ' hidden'}>${routeDetails}${late ? `<div class="simple-window-detail"><span>${esc(c.remaining)}</span><strong>${esc(remainingLabel)}</strong></div>` : ''}${warning}<button class="simple-window-map" data-simple-action="map-window" data-simple-window-index="${index}" type="button">${esc(c.showOnMap)}</button></div></article>`;
     }).join('') : `<div class="simple-empty">${esc(c.noWindow)}</div>`;
-    return `<section id="simple-navigation" class="simple-panel"><div class="simple-panel-head"><h2>🧭 ${esc(c.windows)} <span class="simple-panel-note">(${esc(dayLabel(dayKey(state.activeDay),state.activeDay))})</span></h2><span class="simple-panel-note">${esc(navigationNote(rows))}</span></div><div class="simple-navigation">${content}</div></section>`;
+    return `<section id="simple-navigation" class="simple-panel"><div class="simple-panel-head"><h2>${esc(c.windows)} <span class="simple-panel-note">(${esc(dayLabel(dayKey(state.activeDay),state.activeDay))})</span></h2><span class="simple-panel-note">${esc(navigationNote(rows))}</span></div><div class="simple-navigation">${content}</div></section>`;
   }
   async function hydrateWindowRoute(index, row) {
     const host = document.querySelector(`[data-simple-route-winds="${index}"]`);
@@ -744,31 +812,85 @@
       ...blocked,
       diagnostics:blocked.daily_diagnostics?.[result?.selected_day] || blocked.diagnostics || {},
     } : null;
-    const destination = best ? best.destination.dest_name || best.destination.dest_slug : c.conditions;
-    const windowText = best ? `${formatTime(best.windowItem.start)}–${formatTime(best.windowItem.end)}` : c.noWindow;
+    const destination = best ? best.destination.dest_name || best.destination.dest_slug :
+      state.forecast?.meta?.name || blocked?.dest_name || '';
+    const noGo = result?.state === 'NO_GO';
+    const unavailable = !result || ['NO_DATA','STALE'].includes(result.state);
+    const reading = noGo ? currentReading() : '';
+    const active = document.activeElement;
+    const restore = root.contains(active) ? active.dataset.simpleAction : null;
+    const keepReasons = root.querySelector('#simple-reasons:not([hidden])') &&
+      root.dataset.day === dayKey(state.activeDay) && root.dataset.place === destination;
+    const keepMenu = root.querySelector('#simple-more-menu:not([hidden])');
+    root.dataset.day = dayKey(state.activeDay);
+    root.dataset.place = destination;
+    const windowText = best ? timeRange(best.windowItem) : c.noWindow;
     const quality = forecastQuality(contextRow);
     const generatedAt = state.windows?.generated_at || state.status?.generated_at;
-    const reason = blockerText(blockedForDay) || presentation.detail || c.conditions;
+    const reason = lateDetail || blockerText(blockedForDay) || local(
+      'Aucun créneau famille validé. Le motif du trajet est indisponible.',
+      'No confirmed family outing. Route details unavailable.',
+      'لا توجد فترة عائلية مؤكدة. سبب القرار غير متاح.');
+    if (noGo) presentation.detail = reason;
+    const future = noGo && state.activeDay === 0 ? [verdictForDay(1),verdictForDay(2)].find(v => v?.row) : null;
+    const futureLabel = future && {
+      GO_FAMILY:c.possible, GO_PRUDENT:c.prudent, WATCH:c.watch, OFF_HOURS:c.offHoursSlot,
+      TRAVEL_ONLY:c.longTripSlot,
+    }[future.state];
+    const showActivities = !unavailable && !!activityRow() && result.state !== 'TRAVEL_ONLY';
+    const canExplain = noGo && !!blockedForDay?.diagnostics?.first_blocker;
     const reasonChecks = window.FABLEDecisionWidgets?.checksHtml(blockedForDay,state.rules,lang()) || '';
     const dataState = state.loading ? `<div class="simple-data-state" role="status">⏳ ${esc(c.loading)}</div>` : state.error ? `<div class="simple-data-state error" role="alert">⚠️ ${esc(c.missing)}</div>` : result?.state === 'STALE' ? `<div class="simple-data-state stale" role="alert">⚠️ ${esc(c.stale)}</div>` : '';
-    const marineState = hasMarineDataError(state.windows) ? `<div class="simple-data-state marine" role="alert">🌊 ${esc(c.marineMissing)}</div>` : '';
+    const marineState = hasMarineDataError(state.windows) ? `<div class="simple-data-state marine" role="alert">${esc(c.marineMissing)}</div>` : '';
     root.innerHTML = `<div class="simple-shell">${dataState}${marineState}<div class="simple-day-context ${selectedTone}" data-selected-tone="${selectedTone}">
-      <section id="simple-three-days" class="simple-panel simple-day-selector"><div class="simple-panel-head"><h2>📅 ${esc(c.planning)}</h2><span class="simple-panel-note">${esc(c.horizon)}</span></div><div class="simple-days" role="tablist" aria-label="${esc(c.planning)}">${renderDays()}</div></section>
+      <section id="simple-three-days" class="simple-panel simple-day-selector"><div class="simple-panel-head"><h2>${esc(c.planning)}</h2><span class="simple-panel-note">${generatedAt ? esc(c.updated) + ' ' + esc(formatTime(generatedAt)) + ' · ' : ''}${local('Tunis','Tunis','تونس')}</span></div><div class="simple-days" role="tablist" aria-label="${esc(c.planning)}">${renderDays()}</div></section>
       <div id="simple-selected-day-content" class="simple-selected-day-content" role="tabpanel" aria-labelledby="simple-day-tab-${state.activeDay}" tabindex="0">
       <section id="simple-decision" class="simple-hero ${presentation.tone}" data-verdict-state="${esc(result?.state || 'LOADING')}" aria-live="polite">
-        <div class="simple-hero-grid"><div><h1 class="simple-verdict"><span class="simple-verdict-icon" aria-hidden="true">${presentation.icon}</span>${esc(presentation.title)}</h1>
-        ${best ? `<div class="simple-destination">📍 ${esc(destination)}</div><div class="simple-window">${esc(windowText)}</div>` : ''}
+        <div class="simple-hero-grid"><div>
+        <div class="port-line">${!unavailable && destination ? esc(destination) + ' · ' : ''}${esc(shortDate(dayKey(state.activeDay)))}</div>
+        <h1 class="simple-verdict">${esc(presentation.title)}</h1>
+        ${best ? `<div class="simple-window"><bdi dir="ltr">${esc(windowText)}</bdi></div>` : ''}
         ${presentation.detail ? `<p class="simple-hero-detail">${esc(presentation.detail)}</p>` : ''}
-        <div class="simple-actions">${displayRows(result).length ? `<button class="simple-action primary" data-simple-action="windows" type="button">${esc(c.viewWindows)} →</button><button class="simple-action" data-simple-action="map" type="button">🗺️ ${esc(c.map)}</button>` : `<button class="simple-action primary" aria-expanded="false" aria-controls="simple-reasons" data-simple-action="reasons" type="button">${esc(c.why)}</button><button class="simple-action" data-simple-action="map" type="button">🗺️ ${esc(c.map)}</button>`}</div>
+        ${reading ? `<p class="port-reading">${esc(reading)}</p>` : ''}
+        <div class="simple-actions">${displayRows(result).length ? `<button class="simple-action primary" data-simple-action="windows" type="button">${esc(c.viewWindows)}</button><button class="simple-action" data-simple-action="map" type="button">${esc(c.map)}</button>` : `<button ${canExplain ? '' : 'hidden'} class="simple-action primary" aria-expanded="false" aria-controls="simple-reasons" data-simple-action="reasons" type="button">${esc(c.why)}</button><button class="simple-action" data-simple-action="map" type="button">${esc(c.map)}</button>`}</div>
         <div id="simple-reasons" class="simple-reasons" hidden><div class="simple-reasons-head"><span class="simple-reasons-title">${esc(c.whyNoGo)}</span><span class="simple-reason-status">${esc(c.blocking)}</span></div><div class="simple-reason-row"><span class="simple-reason-mark" aria-hidden="true">×</span><div><strong>${esc(reason)}</strong><small>${esc(c.primaryCause)} · ${esc(blocked?.dest_name || blocked?.dest_slug || '—')}</small></div></div>${reasonChecks}</div></div>
-        <aside class="simple-confidence" data-quality-level="${esc(quality.level)}" aria-label="${esc(c.forecastQuality)} : ${esc(quality.label)}"><span class="simple-confidence-label">${esc(c.forecastQuality)}</span><div class="quality-value"><span class="quality-bars" aria-hidden="true"><i></i><i></i><i></i></span><strong>${esc(quality.label)}</strong></div></aside></div>
+        <aside ${contextRow ? '' : 'hidden'} class="simple-confidence" data-quality-level="${esc(quality.level)}" aria-label="${esc(c.forecastQuality)} : ${esc(quality.label)}"><span class="simple-confidence-label">${esc(c.forecastQuality)}</span><div class="quality-value"><span class="quality-bars" aria-hidden="true"><i></i><i></i><i></i></span><strong>${esc(quality.label)}</strong></div></aside></div>
       </section>
-      <section class="simple-metrics" aria-label="${esc(c.details)}"><div class="simple-metric"><span>◎ ${esc(c.forecastQuality)}</span><strong>${esc(quality.label)}</strong></div><div class="simple-metric"><span>▦ ${esc(c.options)}</span><strong>${result?.state === 'WATCH' ? result?.counts?.watch || 0 : result?.counts?.family || 0}</strong></div><div class="simple-metric"><span>● ${esc(c.updated)}</span><strong>${esc(freshness(generatedAt))}</strong></div></section>
-      ${renderTimeline(result?.rows || [], result?.counts || {})}
-      ${renderNavigation(result)}${renderConditions(contextRow)}${renderActivities(activityRow())}
+      ${noGo ? gustChart() : ''}
+      ${futureLabel ? `<aside class="port-next"><strong>${esc(futureLabel)} · ${esc(future.row.destination.dest_name)}</strong>
+        <bdi dir="ltr">${esc(timeRange(future.window))}</bdi></aside>` : ''}
+      ${unavailable ? '' : renderTimeline(result?.rows || [], result?.counts || {})}
+      ${unavailable ? '' : renderNavigation(result) + renderConditions(contextRow)}
+      ${showActivities ? renderActivities(activityRow()) : ''}
       </div>
       </div>
-    </div><div id="simple-more-menu" class="simple-more-menu" hidden><button class="simple-more-action" data-simple-action="conditions" type="button">〽️ ${esc(c.conditionsMenu)}</button><button class="simple-more-action" data-simple-action="activities" type="button">🌊 ${esc(c.activitiesMenu)}</button><button class="simple-more-action" data-simple-action="family" type="button">👨‍👩‍👧 ${esc(c.familyMenu)}</button></div><nav class="simple-bottom-nav" aria-label="${esc(c.enter)}"><button class="simple-nav-action active" data-simple-action="decision" type="button"><span>🏠</span>${esc(c.decision)}</button><button class="simple-nav-action" data-simple-action="days" type="button"><span>📅</span>${esc(c.days)}</button><button class="simple-nav-action" data-simple-action="map" type="button"><span>🗺️</span>${esc(c.map)}</button><button class="simple-nav-action" data-simple-action="more" type="button" aria-expanded="false" aria-controls="simple-more-menu"><span>•••</span>${esc(c.more)}</button></nav>`;
+    </div><div id="simple-more-menu" class="simple-more-menu" hidden><button class="simple-more-action" data-simple-action="conditions" ${unavailable ? 'hidden' : ''} type="button">${esc(c.conditionsMenu)}</button><button class="simple-more-action" data-simple-action="activities" ${showActivities ? '' : 'hidden'} type="button">${esc(c.activitiesMenu)}</button><button class="simple-more-action" data-simple-action="family" type="button">${esc(c.familyMenu)}</button></div><nav class="simple-bottom-nav" aria-label="${esc(c.enter)}"><button class="simple-nav-action active" data-simple-action="decision" type="button">${navIcon('decision')}${esc(c.decision)}</button><button class="simple-nav-action" data-simple-action="days" type="button">${navIcon('days')}${esc(c.days)}</button><button class="simple-nav-action" data-simple-action="map" type="button">${navIcon('map')}${esc(c.map)}</button><button class="simple-nav-action" data-simple-action="more" type="button" aria-expanded="false" aria-controls="simple-more-menu">${navIcon('more')}${esc(c.more)}</button></nav>`;
+    const slider = root.querySelector('#port-hour');
+    if (slider) {
+      slider.addEventListener('input', () => {
+        const {series, points, labels} = state.gustSeries;
+        const i = Number(slider.value);
+        const cursor = root.querySelector('.port-gusts circle');
+        state.gustTime = series[i].time;
+        cursor.setAttribute('cx',points[i][0]);
+        cursor.setAttribute('cy',points[i][1]);
+        slider.setAttribute('aria-valuetext',labels[i]);
+        root.querySelector('#port-reading').textContent = labels[i];
+      });
+      if (active.id === slider.id) slider.focus({preventScroll:true});
+    }
+    if (keepReasons && canExplain) root.querySelector('[data-simple-action="reasons"]').click();
+    if (keepMenu) {
+      root.querySelector('#simple-more-menu').hidden = false;
+      root.querySelector('[data-simple-action="more"]').setAttribute('aria-expanded','true');
+    }
+    if (active?.dataset?.simpleDay) root.querySelector('[aria-selected="true"]')?.focus({preventScroll:true});
+    if (restore) {
+      const buttons = [...root.querySelectorAll('[data-simple-action]')];
+      const target = buttons.find(el => el.dataset.simpleAction === restore &&
+        (active.dataset.simpleWindowIndex == null || el.dataset.simpleWindowIndex === active.dataset.simpleWindowIndex));
+      target?.focus({preventScroll:true});
+    }
     const selectedIndex = navigationRows(result).findIndex((row) => rowMatchesWindow(row));
     if (selectedIndex >= 0) {
       const selectedRow = navigationRows(result)[selectedIndex];
@@ -796,12 +918,25 @@
     const destinations = state.windows?.windows || [];
     const slug = best?.destination?.dest_slug || navigationContext().port
       || state.windows?.home_slug || destinations[0]?.dest_slug;
-    if (!slug) { state.forecast = {}; return; }
-    try {
-      const response = await (window.FABLEData?.fetch || fetch)(slug,{cache:'no-store'});
-      state.forecast = response.ok ? await response.json() : {};
-      if (!response.ok) state.error = 'forecast-unavailable';
-    } catch { state.forecast = {}; state.error = 'forecast-network'; }
+    const request = ++state.forecastRequest;
+    state.assessment = [];
+    state.forecast = {};
+    if (!slug) return;
+    const source = destinations.find(d => d.dest_slug === slug);
+    const path = source?.hourly_assessment?.path;
+    const read = async file => {
+      const response = await (window.FABLEData?.fetch || fetch)(file,{cache:'no-store'});
+      return response.ok ? response.json() : null;
+    };
+    const [forecast, assessment] = await Promise.all([
+      read(slug).catch(() => null),
+      !best && path ? read(path).catch(() => null) : null,
+    ]);
+    if (request !== state.forecastRequest) return;
+    state.forecast = forecast || {};
+    state.assessment = assessment?.generated_at === state.windows?.generated_at && Array.isArray(assessment?.hours)
+      ? assessment.hours : [];
+    if (!forecast) state.error = 'forecast-unavailable';
   }
   function openFamilyTab(tab) {
     const selectedKey = dayKey(state.activeDay);
@@ -839,7 +974,7 @@
     return refreshPromise;
   }
   async function refreshData() {
-    state.loading = true; state.error = ''; render();
+    state.loading = true; state.error = ''; if (!state.status) render();
     try {
       state.verdictModule ||= await import('./js/verdict.js');
       const [windowsResponse, statusResponse, recommendationsResponse, rulesResponse] = await Promise.all([
@@ -870,7 +1005,7 @@
     if (!document.getElementById('simpleViewBtn')) {
       const button = document.createElement('button');
       button.id = 'simpleViewBtn'; button.type = 'button'; button.className = 'btn simple-entry';
-      button.textContent = `✨ ${copy().trySimple}`;
+      button.textContent = `${copy().trySimple}`;
       button.addEventListener('click', () => setMode(SIMPLE_MODE));
       headerTools.insertBefore(button, document.getElementById('viewToggleBtn'));
       document.dispatchEvent(new CustomEvent('fable:simple-view-ready'));
@@ -995,7 +1130,7 @@
     window.addEventListener('online', refresh);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
     window.addEventListener('fable:map-ui-ready', render);
-    const updateLanguage = () => setTimeout(() => { document.getElementById('simpleViewBtn').textContent = `✨ ${copy().trySimple}`; render(); }, 0);
+    const updateLanguage = () => setTimeout(() => { document.getElementById('simpleViewBtn').textContent = `${copy().trySimple}`; render(); }, 0);
     document.getElementById('langToggle')?.addEventListener('click', updateLanguage);
     window.addEventListener('fable:languagechange', updateLanguage);
     window.addEventListener('fable:navigation-context-changed', (event) => {

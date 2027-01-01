@@ -24,4 +24,3 @@ def test_collect_passes_home_as_data():
     assert "inputs.reader_home" in step["env"]["READER_HOME"]
     assert "inputs." not in step["run"]
     assert '--home="$READER_HOME"' in step["run"]
-

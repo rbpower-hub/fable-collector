@@ -41,6 +41,7 @@ on:
     paths:
       - ".github/workflows/collect.yml"
       - "requirements.txt"
+      - "requirements.lock"
       - "fable/**"
       - "collect.py"
       - "reader.py"
@@ -69,7 +70,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: Empty keepalive commit
         run: |
           git config user.name "fable-bot"
@@ -87,7 +88,7 @@ jobs:
       should_run: ${{ steps.guard.outputs.should_run }}
       reason: ${{ steps.guard.outputs.reason }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: Decide whether scheduled refresh is needed
         id: guard
         env:
@@ -129,10 +130,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Setup Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.11"
           cache: "pip"
@@ -140,7 +141,7 @@ jobs:
       - name: Install deps
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install --require-hashes -r requirements.lock
 
       - name: Preflight (validate sites.yaml + rules.yaml, export normalized)
         run: python -m fable.preflight
@@ -165,12 +166,8 @@ jobs:
       - name: Detect Family GO windows
         env:
           FABLE_RULES_PATH: rules.yaml
-        run: |
-          if [ -n "${{ inputs.reader_home }}" ]; then
-            python reader.py --from-dir public --out public --home "${{ inputs.reader_home }}"
-          else
-            python reader.py --from-dir public --out public
-          fi
+          READER_HOME: ${{ inputs.reader_home }}
+        run: python reader.py --from-dir public --out public --home="$READER_HOME"
 
       - name: Generate activity and fishing recommendations
         run: python -m fable.recommendations
@@ -239,10 +236,10 @@ jobs:
           PY
 
       - name: Setup Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
 
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
           path: public
 
@@ -259,4 +256,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

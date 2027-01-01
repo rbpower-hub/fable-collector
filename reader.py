@@ -11,11 +11,23 @@ Par défaut min/max viennent de rules.yaml (window_hours, 4–6 h).
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import os
 from pathlib import Path
 
 from fable.windows import run_reader
+
+
+def resolve_home(directory: Path, value: str | None) -> str | None:
+    """Accept a configured slug or filename, never a free-form location."""
+    if not value:
+        return None
+    catalog = json.loads((directory / "sites.normalized.json").read_text(encoding="utf-8"))
+    for site in catalog["sites"]:
+        if value in (site["slug"], site["path"]):
+            return site["path"]
+    raise ValueError("Port d’attache inconnu dans le catalogue des sites")
 
 
 def main() -> None:
@@ -31,7 +43,11 @@ def main() -> None:
         level=os.getenv("LOG_LEVEL", "INFO"),
         format="%(asctime)s [%(levelname)s] %(message)s",
     )
-    run_reader(args.from_dir, args.out, args.home, args.min_hours, args.max_hours)
+    try:
+        home = resolve_home(args.from_dir, args.home)
+    except (ValueError, OSError) as error:
+        ap.error(str(error))
+    run_reader(args.from_dir, args.out, home, args.min_hours, args.max_hours)
 
 
 if __name__ == "__main__":
